@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>탄소 발자국 탐험대</title>
+    <!-- Google Fonts - Jua (귀여운 한글 폰트) --><link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet">
+    <!-- Tailwind CSS CDN --><script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        // Jua 폰트 사용 (귀여운 한글 폰트)
+                        sans: ['Jua', 'sans-serif'],
+                    },
+                    colors: {
+                        // 귀여운 파스텔 톤 색상 추가
+                        'pastel-green': '#D7E9F7', // 연한 하늘색
+                        'pastel-blue': '#A0C4FF',  // 밝은 파란색
+                        'pastel-yellow': '#FDFFB6', // 연한 노란색
+                        'pastel-pink': '#FFC7D8',  // 연한 분홍색
+                        'primary-green': '#8FD19E', // 주요 녹색
+                        'secondary-blue': '#6A8EAE', // 보조 파란색
+                        'carbon-red': '#FF6B6B', // 탄소 경고 빨강
+                        'carbon-orange': '#FFD166', // 탄소 주의 주황
+                        'carbon-green': '#06D6A0', // 탄소 좋음 초록
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- QuaggaJS CDN for Barcode Scanning --><script src="https://cdn.jsdelivr.net/npm/quagga@0.12.1/dist/quagga.min.js"></script>
+    <style>
+        body {
+            /* 배경 이미지 적용 및 로드 실패 대비 배경색 추가 */
+            background-color: #f0f8ff; /* 연한 하늘색 배경 (fallback) */
+            background-image: url('https://source.unsplash.com/random/1920x1080/?cute,earth,children,cartoon,illustration'); /* 귀여운 아이들이 지구를 뛰어다니는 배경 이미지 */
+            background-size: cover; /* 배경 이미지를 화면에 꽉 채움 */
+            background-position: center; /* 배경 이미지를 중앙에 위치 */
+            background-repeat: no-repeat; /* 배경 이미지 반복 없음 */
+            background-attachment: fixed; /* 스크롤 시 배경 이미지 고정 */
+            
+            font-family: 'Jua', sans-serif;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 1rem;
+        }
+        .container-card {
+            /* 배경 이미지가 더 잘 보이도록 투명도를 0.9 -> 0.85로 약간 낮춥니다. */
+            background-color: rgba(255, 255, 255, 0.85); /* 배경 투명도 조절 (0.85) */
+            box-shadow: 0 15px 40px rgba(0, 0, 0, 0.1);
+            border-radius: 2rem; /* 더 둥글게 */
+            padding: 2.5rem 1.5rem; /* 패딩 증가 */
+            max-width: 28rem; /* 최대 너비 조정 */
+        }
+        .button-primary {
+            @apply bg-primary-green hover:bg-green-500 text-white font-bold py-3 px-6 rounded-2xl transition duration-300 shadow-lg transform hover:scale-105 border-b-4 border-green-700 hover:border-green-600;
+        }
+        .button-secondary {
+            @apply bg-pastel-yellow hover:bg-yellow-300 text-gray-800 font-bold py-3 px-6 rounded-2xl transition duration-300 shadow-md transform hover:scale-105 border-b-4 border-yellow-500 hover:border-yellow-400;
+        }
+        .button-quiz-option {
+            @apply bg-pastel-blue hover:bg-blue-300 text-white font-bold py-4 px-6 rounded-2xl transition duration-300 shadow-md transform hover:scale-105 border-b-4 border-secondary-blue hover:border-blue-500 text-lg;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+        }
+        .button-quiz-option.correct {
+            animation: bounceIn 0.8s forwards;
+            background-color: #06D6A0; /* carbon-green */
+            border-bottom-color: #04AA7E;
+        }
+        .button-quiz-option.incorrect {
+            animation: shake 0.5s forwards;
+            background-color: #FF6B6B; /* carbon-red */
+            border-bottom-color: #CC5555;
+        }
+
+        /* QuaggaJS 스캐닝 영역 스타일 */
+        #interactive {
+            width: 100%;
+            height: 250px; /* 높이 약간 줄임 */
+            position: relative;
+            background-color: #e2e8f0; /* 배경색 변경 */
+            border-radius: 1.5rem;
+            overflow: hidden;
+        }
+        #interactive video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            border-radius: 1.5rem;
+        }
+        .drawingBuffer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* 퀴즈 정답/오답 애니메이션 */
+        @keyframes bounceIn {
+            0% { transform: scale(0.3); opacity: 0; }
+            50% { transform: scale(1.1); opacity: 1; }
+            70% { transform: scale(0.9); }
+            100% { transform: scale(1); }
+        }
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            10%, 30%, 50%, 70%, 90% { transform: translateX(-5px); }
+            20%, 40%, 60%, 80% { transform: translateX(5px); }
+        }
+    </style>
+</head>
+<body class="flex items-center justify-center p-4">
+
+    <!-- Main Application Container --><div id="app" class="container-card w-full p-6 md:p-10 space-y-8">
+        <h1 class="text-3xl font-extrabold text-gray-800 text-center flex items-center justify-center space-x-3">
+            <svg class="w-10 h-10 text-primary-green" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 5h12M9 3v2m1.048 9.5A18.022 18.022 0 016.5 10a8 8 0 113.611 3.611M6 20h12M9 16h6"></path></svg>
+            <span>탄소 발자국 탐험대</span>
+        </h1>
+        <p class="text-center text-gray-600 text-sm mt-2">지구를 위한 작은 발걸음, 함께 시작해볼까? 🌍👣</p>
+
+        <!-- Dynamic Content Area (퀴즈, 입력, 결과 화면이 표시될 영역) --><div id="content-area">
+            <!-- Content will be injected here --></div>
+
+        <!-- Message Box (alert() 대신 사용할 커스텀 모달) --><div id="message-box" class="hidden fixed inset-0 bg-gray-600 bg-opacity-75 flex items-center justify-center p-4 z-50">
+            <div class="bg-white p-6 rounded-xl shadow-2xl max-w-sm w-full space-y-4 text-center">
+                <h3 id="message-title" class="text-2xl font-bold text-gray-800">알림</h3>
+                <p id="message-text" class="text-gray-600 text-lg"></p>
+                <button onclick="hideMessage()" class="button-primary w-full mt-4">확인! 😊</button>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        // 전역 상태 변수
+        let currentState = 'quiz';
+        let simulatedCarbonFootprint = 0;
+        let isScanning = false;
+
+        const contentArea = document.getElementById('content-area');
+        // Canvas 환경에서 자동으로 제공되는 API 키입니다. (실제 배포 시에는 서버에서 관리해야 합니다.)
+        const API_KEY = ""; 
+
+        // --- Helper Functions ---
+
+        // 커스텀 메시지 박스 표시
+        function showMessage(title, text) {
+            document.getElementById('message-title').innerText = title;
+            document.getElementById('message-text').innerHTML = text; // HTML로 받도록 변경
+            document.getElementById('message-box').classList.remove('hidden');
+        }
+
+        // 커스텀 메시지 박스 숨기기
+        function hideMessage() {
+            document.getElementById('message-box').classList.add('hidden');
+        }
+
+        /**
+         * 바코드 문자열을 기반으로 탄소 발자국(kg CO2e)을 시뮬레이션합니다.
+         * 실제 데이터를 사용하는 대신 바코드의 일부 숫자를 이용해 가변적인 값을 생성합니다.
+         * @param {string} barcodeString - 스캔된 바코드.
+         * @returns {number} 시뮬레이션된 CO2e 값.
+         */
+        function simulateCarbonFootprint(barcodeString) {
+            if (!barcodeString || barcodeString.length < 5) return 0.8; 
+            
+            // 바코드의 5번째~8번째 자릿수(4자리)를 사용
+            const segment = barcodeString.substring(4, 8); 
+            let sum = 0;
+            for (let i = 0; i < segment.length; i++) {
+                sum += parseInt(segment[i], 10) || 0;
+            }
+
+            // 합산된 값을 0.2 kg ~ 3.2 kg CO2e 범위로 스케일링
+            const scaledValue = ((sum * 0.1) % 3) + 0.2; // 0.2 ~ 3.2 kg
+            return parseFloat(scaledValue.toFixed(2));
+        }
+
+        // --- View Rendering (화면 그리기) ---
+
+        // 1. 퀴즈 화면 렌더링
+        function renderQuiz() {
+            contentArea.innerHTML = `
+                <div class="space-y-6 animate-fade-in">
+                    <div class="bg-pastel-pink p-5 rounded-2xl shadow-md border-b-4 border-pink-400 text-center relative mb-6">
+                        <p class="text-xl font-bold text-gray-800 leading-tight">
+                            🤔 탄소 발자국이란?<br>지구 친구들이 궁금해하는 첫 번째 질문!
+                        </p>
+                        <!-- 귀여운 이모티콘 또는 캐릭터 추가 가능 --><span class="absolute -top-4 -left-4 text-4xl transform -rotate-12">💡</span>
+                        <span class="absolute -bottom-4 -right-4 text-4xl transform rotate-12">🌟</span>
+                    </div>
+                    
+                    <p class="text-lg text-gray-700 text-center mb-6">Q. 다음 중 탄소 발자국을 가장 잘 설명하는 것은 무엇일까요?</p>
+                    <div id="quiz-options" class="space-y-4">
+                        <button onclick="checkQuiz(false, this)" class="button-quiz-option">
+                            1. 지구를 걸을 때 생기는 발자국 크기
+                        </button>
+                        <button onclick="checkQuiz(true, this)" class="button-quiz-option">
+                            2. 우리가 생활하며 만들어내는 온실가스 총량
+                        </button>
+                        <button onclick="checkQuiz(false, this)" class="button-quiz-option">
+                            3. 나무가 하루에 마시는 물의 양
+                        </button>
+                    </div>
+                </div>
+            `;
+        }
+
+        function checkQuiz(isCorrect, clickedButton) {
+            const options = document.querySelectorAll('#quiz-options button');
+            options.forEach(btn => btn.disabled = true); // 모든 버튼 비활성화
+
+            if (isCorrect) {
+                clickedButton.classList.add('correct'); // 정답 스타일 적용
+                showMessage('🎉 정답이야!', '와우, 지구를 생각하는 마음이 벌써 빛나는걸? 다음 단계로 고고! ✨');
+            } else {
+                clickedButton.classList.add('incorrect'); // 오답 스타일 적용
+                showMessage('😅 아쉽지만...', '정답은 2번이야! 괜찮아, 지금부터 알아가면 돼! 힘내자! 💪');
+                // 정답 버튼도 표시해줄 수 있습니다. (선택 사항)
+                // document.querySelector('#quiz-options button:nth-child(2)').classList.add('correct'); 
+            }
+
+            setTimeout(() => {
+                hideMessage();
+                currentState = 'input';
+                renderInput();
+            }, 2500); // 메시지 보여주는 시간 유지
+        }
+
+        // 2. 바코드 입력 화면 렌더링
+        function renderInput() {
+            stopQuagga(); // 이전 스캔 작업을 중지
+            contentArea.innerHTML = `
+                <div class="space-y-6 text-center animate-fade-in">
+                    <h2 class="text-2xl font-bold text-primary-green">어떤 방법으로 측정해볼까?</h2>
+                    <p class="text-gray-600">식품 포장의 바코드를 스캔하거나 사진을 업로드해서 탄소 발자국을 찾아줘!</p>
+                    <div id="interactive" class="relative hidden bg-pastel-green rounded-xl overflow-hidden mb-6">
+                        <!-- QuaggaJS가 비디오 스트림을 표시할 영역 --></div>
+                    <div class="flex flex-col space-y-4">
+                        <button onclick="toggleCameraScanner()" class="button-primary flex items-center justify-center space-x-2">
+                            <span class="text-2xl">📸</span>
+                            <span>QR/바코드 카메라 스캐너 열기</span>
+                        </button>
+                        <button onclick="document.getElementById('file-upload').click()" class="button-secondary flex items-center justify-center space-x-2">
+                            <span class="text-2xl">📤</span>
+                            <span>바코드 사진 업로드</span>
+                        </button>
+                        <input type="file" id="file-upload" accept="image/*" class="hidden" onchange="handleFileUpload(event)">
+                    </div>
+                    <p id="scan-status" class="text-sm text-secondary-blue hidden mt-4">✨ 카메라 준비 중... 바코드를 화면 중앙에 예쁘게 맞춰줘! ✨</p>
+                </div>
+            `;
+            document.getElementById('file-upload').value = ''; // 파일 선택 초기화
+        }
+
+        // Quagga (바코드 스캐너) 관련 함수
+        function toggleCameraScanner() {
+            const interactiveDiv = document.getElementById('interactive');
+            const statusText = document.getElementById('scan-status');
+            
+            if (isScanning) {
+                stopQuagga();
+                interactiveDiv.classList.add('hidden');
+                statusText.classList.add('hidden');
+            } else {
+                interactiveDiv.classList.remove('hidden');
+                statusText.classList.remove('hidden');
+                startQuaggaCamera();
+            }
+        }
+
+        function stopQuagga() {
+            if (isScanning) {
+                Quagga.stop();
+                isScanning = false;
+                console.log("Quagga stopped.");
+            }
+        }
+
+        function startQuaggaCamera() {
+            const interactiveDiv = document.getElementById('interactive');
+
+            Quagga.init({
+                inputStream: {
+                    name: "Live",
+                    type: "LiveStream",
+                    target: interactiveDiv,
+                    constraints: {
+                        width: { min: 480 },
+                        height: { min: 320 },
+                        facingMode: "environment" // 모바일에서 후면 카메라 우선 사용
+                    },
+                },
+                decoder: {
+                    readers: ["ean_reader", "upc_reader", "code_128_reader"]
+                },
+                locator: {
+                    patchSize: "medium",
+                    halfSample: true
+                },
+                numOfWorkers: 0, // iframe 환경에서 0으로 설정해야 안정적
+                frequency: 10,
+            }, function(err) {
+                if (err) {
+                    console.error("Quagga initialization error:", err);
+                    showMessage('앗, 이런!', '카메라를 켜는 데 문제가 생겼어! 😥 카메라 권한을 확인하거나, 사진 업로드를 이용해줄래?');
+                    interactiveDiv.classList.add('hidden');
+                    document.getElementById('scan-status').classList.add('hidden');
+                    return;
+                }
+                Quagga.start();
+                isScanning = true;
+                console.log("Quagga started.");
+                Quagga.onDetected(onBarcodeDetected);
+            });
+        }
+
+        function handleFileUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                // 임시 상태 업데이트
+                showMessage('사진 분석 중... 🧐', '업로드된 바코드 사진을 열심히 분석하고 있어! 잠시만 기다려줘.');
+                
+                Quagga.decodeSingle({
+                    decoder: {
+                        readers: ["ean_reader", "upc_reader", "code_128_reader"]
+                    },
+                    locate: true, // 이미지 내 바코드 위치를 적극적으로 찾도록 설정
+                    src: e.target.result, // Base64 이미지 데이터
+                    size: 1024 // 이미지 처리 크기 (픽셀) - 캡처/고해상도 이미지 인식률 개선을 위해 추가
+                }, function(result) {
+                    hideMessage();
+                    if (result && result.codeResult) {
+                        onBarcodeDetected({ codeResult: result.codeResult });
+                    } else {
+                        showMessage('🤔 인식 실패!', '으음, 바코드를 찾지 못했어! 다음 팁을 참고해서 다시 시도해볼까?<br><br>1. 바코드가 선명하게 나왔는지 확인해줘.<br>2. 너무 작거나 잘리지 않았는지 봐줘.<br>3. 빛 반사가 없는 곳에서 찍어줘! 😉');
+                    }
+                });
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function onBarcodeDetected(result) {
+            stopQuagga(); // 성공적으로 감지되면 스캔 중지
+            
+            const barcode = result.codeResult.code;
+            console.log("Barcode detected:", barcode);
+
+            // 3. 탄소 발자국 계산 및 결과 화면 렌더링
+            simulatedCarbonFootprint = simulateCarbonFootprint(barcode);
+            currentState = 'result';
+            renderResult(barcode, simulatedCarbonFootprint);
+        }
+
+        // 3. 결과 및 시각화 화면 렌더링
+        function renderResult(barcode, cf) {
+            // 탄소 발자국 값에 따라 발자국 이미지 개수 결정 (단순 시각화를 위해)
+            const numFootprints = Math.ceil(cf * 2); // 좀 더 많은 발자국으로 시각화 (0.5kg당 1개)
+
+            // 탄소 발자국 시각화 (귀여운 발자국 이모티콘 사용)
+            let footprintEmojis = '';
+            for (let i = 0; i < numFootprints; i++) {
+                let emoji = '🐾'; // 기본 발자국 이모지
+                let colorClass = 'text-carbon-green'; // 기본 색상
+
+                if (cf > 2.0) { // 탄소 발자국이 높을 때 (빨강)
+                    emoji = '👣'; // 땀 흘리는 발자국
+                    colorClass = 'text-carbon-red';
+                } else if (cf > 1.0) { // 중간 (주황)
+                    emoji = '🐾'; // 보통 발자국
+                    colorClass = 'text-carbon-orange';
+                } else { // 낮을 때 (초록)
+                    emoji = '💚'; // 초록 하트 발자국
+                    colorClass = 'text-carbon-green';
+                }
+                footprintEmojis += `<span class="text-4xl md:text-5xl ${colorClass} mx-1 animate-pulse-slow">${emoji}</span>`;
+            }
+            if (numFootprints === 0) {
+                 footprintEmojis = '<span class="text-4xl md:text-5xl text-carbon-green mx-1">✨</span><span class="text-4xl md:text-5xl text-carbon-green mx-1">🌿</span><p class="text-gray-500">지구에게 아주 작은 발자국을 남겼네! 칭찬해! 🥳</p>';
+            }
+
+
+            contentArea.innerHTML = `
+                <div class="space-y-8 text-center animate-fade-in">
+                    <h2 class="text-3xl font-extrabold text-primary-green">우와! 측정 결과 나왔어!</h2>
+                    <div class="bg-pastel-yellow p-6 rounded-2xl space-y-4 border-b-4 border-yellow-500 shadow-lg">
+                        <p class="text-sm font-medium text-gray-500">인식된 바코드: <span class="font-bold text-gray-700">${barcode}</span></p>
+                        <p class="text-6xl font-black text-gray-800 ${cf > 2.0 ? 'text-carbon-red' : cf > 1.0 ? 'text-carbon-orange' : 'text-carbon-green'}">
+                            ${cf.toFixed(2)} kg CO₂e
+                        </p>
+                        <p class="text-xl font-semibold text-gray-700">이 식품이 지구에 남긴 탄소 발자국이야! 😱</p>
+                    </div>
+
+                    <div class="flex flex-wrap justify-center items-center gap-2 p-4 bg-white rounded-2xl border-4 border-dashed border-pastel-blue min-h-[120px] shadow-inner">
+                        <p class="text-lg font-bold text-secondary-blue w-full mb-2">지구에 남긴 발자국 시각화</p>
+                        <div class="flex flex-wrap justify-center gap-2">
+                             ${footprintEmojis}
+                        </div>
+                    </div>
+
+                    <div class="flex flex-col space-y-4">
+                        <!-- 4. AI Action Idea Button --><button id="ai-button" onclick="getEnvironmentalIdeas(${cf})" class="button-primary flex items-center justify-center space-x-2 bg-purple-600 hover:bg-purple-700 border-b-4 border-purple-800">
+                            <span class="text-2xl">✨</span>
+                            <span class="font-extrabold">지구 지키미 아이디어 받기! (Gemini AI)</span>
+                        </button>
+                        <div id="ai-result-area" class="mt-4 text-left p-4 bg-pastel-pink rounded-xl text-gray-700 border border-pink-300 shadow-inner">
+                            <!-- AI 결과가 표시될 영역 --><p class="text-lg text-gray-500 text-center">버튼을 눌러 중학생 눈높이에 맞는 지구 보호 아이디어를 받아보자!</p>
+                        </div>
+                        <button onclick="currentState='input'; renderInput();" class="button-secondary">
+                            <span class="text-xl">🔄</span>
+                            <span>다른 식품도 측정해볼까?</span>
+                        </button>
+                    </div>
+                </div>
+            `;
+        }
+
+        // 4. Gemini AI 연동 함수
+        async function getEnvironmentalIdeas(cfValue) {
+            const aiButton = document.getElementById('ai-button');
+            const aiResultArea = document.getElementById('ai-result-area');
+            
+            // 로딩 상태 표시
+            aiButton.disabled = true;
+            aiButton.innerHTML = '<span class="animate-spin mr-2 text-2xl">🔄</span> <span class="font-extrabold">아이디어 생각 중... 잠시만 기다려줘!</span>';
+            aiResultArea.innerHTML = '<p class="text-center text-purple-600 font-semibold text-lg">지구를 위한 멋진 아이디어를 Gemini AI가 고민하고 있어! 🌍💡</p>';
+
+            // Gemini API 호출을 위한 시스템 및 사용자 프롬프트
+            const systemPrompt = `당신은 중학생을 위한 환경 교육 전문가이자 친한 친구입니다. 학생이 식품의 (시뮬레이션된) 탄소 발자국을 계산했습니다. 아래의 탄소 발자국 수치(kg CO2e)를 기반으로, 중학생의 눈높이에 맞춰 일상생활에서 실천할 수 있는 구체적이고 실용적인 환경 보호 행동 아이디어를 3가지 항목으로 생성해 주세요. 각 아이디어에는 재미있는 제목과 함께 간결하고 실천 가능한 내용을 담아주세요. 수치가 높으면 해당 수치를 줄이는 데 중점을 두고, 수치가 낮으면 현재의 좋은 습관을 칭찬하고 유지할 아이디어를 주세요. 답변은 친절하고 격려하는 어조로 작성하며, 이모티콘을 적절히 사용해서 더 귀엽고 재미있게 만들어주세요. 모든 아이디어는 번호 매기기 목록(예: 1. ~)으로 작성해주세요.`;
+            const userQuery = `시뮬레이션된 탄소 발자국 수치: ${cfValue.toFixed(2)} kg CO2e`;
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${API_KEY}`;
+            
+            const payload = {
+                contents: [{ parts: [{ text: userQuery }] }],
+                systemInstruction: {
+                    parts: [{ text: systemPrompt }]
+                },
+            };
+
+            try {
+                let response;
+                let result;
+                let attempt = 0;
+                const maxRetries = 3;
+
+                // 지수 백오프를 이용한 재시도 로직
+                while (attempt < maxRetries) {
+                    attempt++;
+                    response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (response.ok) {
+                        result = await response.json();
+                        break; 
+                    } else if (response.status === 429 && attempt < maxRetries) {
+                        const delay = Math.pow(2, attempt) * 1000;
+                        console.warn(`Rate limit hit, retrying in ${delay / 1000}s...`);
+                        await new Promise(resolve => setTimeout(resolve, delay));
+                    } else {
+                        throw new Error(`API request failed with status: ${response.status}`);
+                    }
+                }
+
+                if (result && result.candidates && result.candidates[0].content && result.candidates[0].content.parts[0].text) {
+                    const aiText = result.candidates[0].content.parts[0].text;
+                    // 줄바꿈을 <br> 태그로 변경하여 HTML에 표시
+                    aiResultArea.innerHTML = `
+                        <h3 class="text-2xl font-bold text-purple-700 mb-3 text-center">🌱 우리 함께 지구 지키자!</h3>
+                        <div class="text-gray-700 space-y-3 text-lg">${aiText.replace(/\n/g, '<br>')}</div>
+                    `;
+                } else {
+                    throw new Error("Invalid response format from Gemini API.");
+                }
+
+            } catch (error) {
+                console.error("Gemini AI API Error:", error);
+                aiResultArea.innerHTML = '<p class="text-center text-red-500 text-lg">앗! 아이디어를 가져오는 데 실패했어. 😥 인터넷 연결을 확인하거나 다시 시도해 줄래? (오류: ' + error.message + ')</p>';
+                showMessage('통신 오류', '지구 지킴이 아이디어를 가져오는 중 오류가 발생했어. 다시 시도해 줄래?');
+            } finally {
+                // 버튼 상태 복구
+                aiButton.disabled = false;
+                aiButton.innerHTML = '<span class="text-2xl">✨</span> <span class="font-extrabold">지구 지키미 아이디어 받기! (Gemini AI)</span>';
+            }
+        }
+
+
+        // --- Initialization (초기화) ---
+
+        window.onload = () => {
+            console.log("App initialized.");
+            // 초기 화면은 퀴즈
+            renderQuiz();
+
+            // 인라인 HTML 이벤트 핸들러를 위해 함수를 전역으로 노출
+            window.checkQuiz = checkQuiz;
+            window.toggleCameraScanner = toggleCameraScanner;
+            window.handleFileUpload = handleFileUpload;
+            window.getEnvironmentalIdeas = getEnvironmentalIdeas;
+            window.hideMessage = hideMessage;
+        };
+
+    </script>
+</body>
+</html>
